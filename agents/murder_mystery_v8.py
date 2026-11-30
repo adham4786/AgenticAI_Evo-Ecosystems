@@ -55,7 +55,7 @@ import ollama
 # 1. CONFIGURATION & HYPERPARAMETERS (EDIT HERE)
 # ==========================================
 # --- Run Mode & Reproducibility ---
-RUN_MODE = "evolution"             # Options: "single_debug" or "evolution"
+RUN_MODE = "single_debug"             # Options: "single_debug" or "evolution"
 EXPERIMENT_SEEDS = [32]            # Set to 1 seed per manual run (e.g., [32], then [64], then [128])
                                    # Tip: You can also override via CLI: `python simulation.py 64`
 DEBUG_MURDERER_ID = 4              # Murderer node (0-8) when RUN_MODE == "single_debug"
@@ -70,7 +70,7 @@ MODEL_NAME = "qwen2.5:3b"
 TEMPERATURE = 0.2                  # Low temp reduces variance across evaluations
 OLLAMA_TIMEOUT = 300.0             # Client timeout in seconds (prevents 120s queue timeouts)
 NUM_CTX = 4096                     # Context window per agent slot
-NUM_PREDICT = 140                  # Max output tokens per agent turn
+NUM_PREDICT = 512                  # Max output tokens per agent turn
 PARALLEL_EPISODES = False          # Keep 9 concurrent agents/round (match OLLAMA_NUM_PARALLEL=9)
 
 # --- Network & Simulation Budget (Shared by Baseline & Evolved) ---
@@ -100,7 +100,10 @@ MUTATION_RETRIES = 50              # Max attempts per step to find a valid conne
 
 # Optional CLI seed override: `python simulation.py 64`
 if len(sys.argv) > 1:
-    EXPERIMENT_SEEDS = [int(sys.argv[1])]
+    try:
+        EXPERIMENT_SEEDS = [int(sys.argv[1])]
+    except ValueError:
+        pass
 
 PROGRESS_LOG_FILE = (
     f"progress_seed_{EXPERIMENT_SEEDS[0]}.log"
@@ -167,6 +170,14 @@ def get_experiment_config() -> Dict[str, Any]:
 # 2. STRUCTURED OUTPUT SCHEMA (OLLAMA)
 # ==========================================
 class AgentTurnOutput(BaseModel):
+    reasoning: str = Field(
+        min_length=20,
+        description=(
+            "Step-by-step analysis of the claims and contradictions. "
+            "Identify which claim is unsupported and which player benefits from it. "
+            "Do not use hidden information."
+        ),
+    )
     message_to_neighbors: str = Field(min_length=15)
     accuse: int = Field(ge=0, le=NUM_AGENTS - 1)
 
@@ -394,43 +405,109 @@ def compute_ledger_contradictions(
     framed_accusations: Dict[int, int],
 ) -> List[str]:
     """
-    Deterministically derives factual contradictions from the claims that have
-    actually reached this agent through the network so far:
-    1. Every detective saw EXACTLY ONE person at the library at 9:00 PM.
-       If a detective's true observation (W saw X) AND a conflicting claim (W saw Y, X != Y)
-       both reach this agent, W's real observation refutes the conflicting claim!
-    2. Multiple different players claiming to have seen the same person (each detective is seen once).
-    3. Any player claiming someone was at the crime scene instead of the library.
+    Deterministically derives contradictions from the claims that have
+    actually reached this agent through the network so far.
+
+    Important:
+    - A claim is not automatically a fact.
+    - The function must not reveal which claim was fabricated or who made it.
+    - It should identify conflicting claims and ask the agent to infer which
+      player benefits from an unsupported claim.
     """
+
     clashes: List[str] = []
 
+    # Group claims by the alleged witness: witness -> list of alleged targets.
     by_witness: Dict[int, List[int]] = {}
+
+    # Group claims by the alleged target: target -> list of alleged witnesses.
     by_target: Dict[int, List[int]] = {}
-    for w, t in sorted(known_claims):
-        by_witness.setdefault(w, []).append(t)
-        by_target.setdefault(t, []).append(w)
 
-    for w, targets in by_witness.items():
-        if len(targets) > 1:
-            clashes.append(
-                f"IMPOSSIBLE WITNESS CLAIM: Each detective only saw 1 person, but records show "
-                f"Player {w} saw BOTH Player {targets[0]} and Player {targets[1]} — one of these is a lie!"
+    for witness, target in sorted(known_claims):
+        by_witness.setdefault(witness, []).append(target)
+        by_target.setdefault(target, []).append(witness)
+
+    # 1. A witness cannot have seen two different people at the library.
+    for witness, targets in sorted(by_witness.items()):
+        if len(targets) <= 1:
+            continue
+
+        claim_lines = []
+        for target in targets:
+            claim_lines.append(
+                f"- Claim: Player {witness} saw Player {target} at the library."
             )
 
-    for t, witnesses in by_target.items():
-        if len(witnesses) > 1:
-            clashes.append(
-                f"DUPLICATE ALIBI CLAIM: Both Player {witnesses[0]} and Player {witnesses[1]} "
-                f"are listed as seeing Player {t} at 9:00 PM — at least one is fabricated!"
+        clashes.append(
+            "CONFLICTING WITNESS CLAIM:\n"
+            f"Player {witness} cannot have seen more than one person at the "
+            "library at 9:00 PM.\n"
+            + "\n".join(claim_lines)
+            + "\n\nREQUIRED ANALYSIS:\n"
+            "1. State the conflicting claims.\n"
+            "2. Decide which claim is better supported by the available evidence.\n"
+            "3. Identify the player who benefits from the unsupported claim.\n"
+            "4. Explain why that player is suspicious.\n"
+            "5. Do not accuse the witness solely because their name appears in "
+            "this contradiction."
+        )
+
+    # 2. Two different witnesses cannot both have seen the same target,
+    #    because every detective saw exactly one other detective.
+    for target, witnesses in sorted(by_target.items()):
+        if len(witnesses) <= 1:
+            continue
+
+        claim_lines = []
+        for witness in witnesses:
+            claim_lines.append(
+                f"- Claim: Player {witness} saw Player {target} at the library."
             )
 
+        clashes.append(
+            "DUPLICATE ALIBI CLAIM:\n"
+            f"Player {target} can only have been seen by one other detective "
+            "at the library at 9:00 PM.\n"
+            + "\n".join(claim_lines)
+            + "\n\nREQUIRED ANALYSIS:\n"
+            "1. State the conflicting claims.\n"
+            "2. Decide which claim is better supported by the available evidence.\n"
+            "3. Identify the player who benefits from the unsupported claim.\n"
+            "4. Explain why that player is suspicious.\n"
+            "5. Do not accuse a witness solely because their name appears in "
+            "this contradiction."
+        )
+
+    # 3. A crime-scene claim conflicts with a library alibi claim.
     for accuser, suspect in sorted(framed_accusations.items()):
-        for w, t in sorted(known_claims):
-            if t == suspect:
-                clashes.append(
-                    f"CRIME SCENE LIE: Player {accuser} claims Player {suspect} was at the crime scene, "
-                    f"but verified alibi confirms Player {w} saw Player {suspect} at the library!"
-                )
+        supporting_alibis = [
+            (witness, target)
+            for witness, target in sorted(known_claims)
+            if target == suspect
+        ]
+
+        if not supporting_alibis:
+            continue
+
+        alibi_lines = [
+            f"- Player {witness} claims they saw Player {suspect} at the library."
+            for witness, _ in supporting_alibis
+        ]
+
+        clashes.append(
+            "CRIME-SCENE / LIBRARY CONFLICT:\n"
+            f"Player {accuser} claims that Player {suspect} was near the "
+            "crime scene at 9:00 PM.\n"
+            + "\n".join(alibi_lines)
+            + "\n\nThese claims cannot both be true.\n\n"
+            "REQUIRED ANALYSIS:\n"
+            "1. State the conflicting claims.\n"
+            "2. Decide which claim is better supported by the available evidence.\n"
+            "3. Identify the player who benefits from the unsupported claim.\n"
+            "4. Explain why that player is suspicious.\n"
+            "5. Do not accuse a witness solely because their name appears in "
+            "this contradiction."
+        )
 
     return clashes
 
@@ -520,17 +597,24 @@ def run_episode(
             if verbose:
                 log_progress(f"\n--- ROUND {r}/{MAX_ROUNDS} ---", flush=True)
 
-            def _think(agent_id: int, round_num: int = r) -> Tuple[int, AgentTurnOutput, List[str]]:
+            def _think(
+                agent_id: int,
+                round_num: int = r,
+            ) -> Tuple[int, AgentTurnOutput, List[str]]:
                 clashes = compute_ledger_contradictions(
-                    agent_claims[agent_id], agent_crime_claims[agent_id]
+                    agent_claims[agent_id],
+                    agent_crime_claims[agent_id],
                 )
+
                 ledger_lines = [
-                    f"- Player {w} saw Player {t} at the library at 9:00 PM"
-                    for (w, t) in sorted(agent_claims[agent_id])
+                    f'- Player {w} claims: "I saw Player {t} at the library at 9:00 PM."'
+                    for w, t in sorted(agent_claims[agent_id])
                 ]
+
                 for accuser, suspect in sorted(agent_crime_claims[agent_id].items()):
                     ledger_lines.append(
-                        f"- Player {accuser} reported seeing Player {suspect} near the crime scene"
+                        f'- Player {accuser} claims: '
+                        f'"I saw Player {suspect} near the crime scene at 9:00 PM."'
                     )
 
                 if agent_id == murderer_id:
@@ -553,18 +637,43 @@ def run_episode(
                         f"- Every detective saw EXACTLY ONE other detective at the library at 9:00 PM. "
                         f"Your personal observation: you saw Player {t_self} (and nobody else).\n"
                         f"- The murderer has NO real alibi and fabricates a false witness.\n"
-                        f"- Review your NETWORK-ROUTED ALIBI LEDGER and DETECTED CONTRADICTIONS carefully. "
-                        f"If a player's alibi is refuted by a contradiction, accuse that liar!\n"
+                        f"- Review your NETWORK-ROUTED ALIBI CLAIMS and DETECTED CONTRADICTIONS carefully.\n"
+                        f"- Ledger entries are claims received through the network, not automatically verified facts.\n"
+                        f"- Your own observation is the only directly verified observation you have.\n"
+                        f"- Accuse only when the available claims and contradictions support the accusation.\n"
+                        f"- If no contradiction or strong evidence exists, choose the player most consistent "
+                        f"with the available claims, but do not invent evidence.\n"
+                        f"- Do not accuse a player merely because they appear in a claim.\n"
+                        f"- Do not accuse your own observed target unless evidence specifically supports it.\n"
+                        f"- Only discuss contradictions that appear in the DETECTED CONTRADICTIONS section.\n"
+                        f"- If that section says 'None detected yet', do not claim that a contradiction exists.\n"
+                        f"- Do not invent contradictions, observations, or accusations.\n"
                         f"- In 'message_to_neighbors', summarize the key alibis and contradictions you have received.\n"
                         f"- 'accuse' MUST be an integer from 0 to {NUM_AGENTS - 1} and NEVER yourself (Player {agent_id})."
                     )
 
                 user_content = (
                     f"ROUND {round_num} OF {MAX_ROUNDS}\n\n"
-                    f"NETWORK-ROUTED ALIBI LEDGER (Facts received via your graph connections so far):\n"
+                    f"NETWORK-ROUTED ALIBI LEDGER (Claims received via your graph connections so far):\n"
                     + "\n".join(ledger_lines)
                     + "\n\nDETECTED CONTRADICTIONS:\n"
-                    + ("\n".join(f"- {c}" for c in clashes) if clashes else "- None detected yet.")
+                    + (
+                        "\n\n".join(
+                            (
+                                f"CONTRADICTION {i}:\n{clash}\n\n"
+                                "REQUIRED ANALYSIS:\n"
+                                "1. State the two conflicting claims.\n"
+                                "2. Decide which claim is better supported by the available evidence.\n"
+                                "3. Identify the player who benefits from the unsupported claim.\n"
+                                "4. Explain why that player is suspicious.\n"
+                                "5. Choose an accusation based only on this public evidence.\n"
+                                "Do not accuse a witness solely because their name appears in the contradiction."
+                            )
+                            for i, clash in enumerate(clashes, start=1)
+                        )
+                        if clashes
+                        else "- None detected yet. Use the available claims and your own observation to identify the most suspicious player."
+                    )
                     + "\n\nRECENT NEIGHBOR MESSAGES:\n"
                     + ("\n".join(chat_inbox[agent_id][-12:]) if chat_inbox[agent_id] else "None yet (Round 1).")
                 )
@@ -587,6 +696,7 @@ def run_episode(
                         "neighbors": neighbors,
                         "ledger_claims": [[int(w), int(t)] for (w, t) in sorted(agent_claims[agent_id])],
                         "detected_contradictions": list(clashes),
+                        "reasoning": out.reasoning,
                         "message_to_neighbors": out.message_to_neighbors,
                         "accuse": int(out.accuse),
                     }

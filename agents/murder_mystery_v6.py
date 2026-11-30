@@ -44,7 +44,7 @@ import ollama
 # 1. CONFIGURATION & HYPERPARAMETERS (EDIT HERE)
 # ==========================================
 # --- Run Mode & Reproducibility ---
-RUN_MODE = "evolution"          # Options: "single_debug" or "evolution"
+RUN_MODE = "single_debug"          # Options: "single_debug" or "evolution"
 EXPERIMENT_SEEDS = [32, 64, 128]  # Seeds used when RUN_MODE == "evolution"
 DEBUG_MURDERER_ID = 4              # Murderer node (0-8) when RUN_MODE == "single_debug"
 REPLAY_WINNER_VERBOSE = True       # Replay best evolved graph with transcript at end
