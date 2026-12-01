@@ -20,7 +20,7 @@ import ollama
 # ==========================================
 # --- Run Mode & Reproducibility ---
 RUN_MODE = "evolution"             # Options: "single_debug" or "evolution"
-EXPERIMENT_SEEDS = [64]            # Set to 1 seed per manual run (e.g., [32], then [64], then [128])
+EXPERIMENT_SEEDS = [128]            # Set to 1 seed per manual run (e.g., [32], then [64], then [128])
                                    # Tip: You can also override via CLI: `python simulation.py 64`
 DEBUG_MURDERER_ID = 4              # Murderer node (0-8) when RUN_MODE == "single_debug"
 REPLAY_WINNER_VERBOSE = True       # Replay best evolved graph with transcript at end
@@ -35,9 +35,9 @@ TEMPERATURE = 0.2                  # Low temp reduces variance across evaluation
 OLLAMA_TIMEOUT = 600.0             # Client timeout in seconds (prevents 120s queue timeouts)
 NUM_CTX = 4096                     # Context window per agent slot (unchanged)
 NUM_PREDICT = 512                  # Max output tokens per agent turn (unchanged)
-MAX_CONCURRENT_LLM_CALLS = 27      # 3x original parallel count (matches OLLAMA_NUM_PARALLEL=27)
-PARALLEL_EPISODES = True           # Run all 3 evaluation episodes concurrently (3 x 9 = 27 agents)
-PARALLEL_CANDIDATES = False        # Keep False so total active requests stay bounded at 27
+MAX_CONCURRENT_LLM_CALLS = int(os.environ.get("OLLAMA_NUM_PARALLEL", "27"))
+PARALLEL_EPISODES = MAX_CONCURRENT_LLM_CALLS >= 18
+PARALLEL_CANDIDATES = False
 
 # --- Evolutionary Caching / Speedups ---
 REUSE_ELITE_SCORES = True          # Carry over elite fitness without re-running identical LLM calls
