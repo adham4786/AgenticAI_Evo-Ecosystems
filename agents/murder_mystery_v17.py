@@ -34,7 +34,7 @@ TEMPERATURE = 0.2                  # Low temp reduces variance across evaluation
 LLM_SEED = 69                      # Fixed Ollama sampling seed across all episodes & runs
 OLLAMA_TIMEOUT = 600.0             # Client timeout in seconds (prevents 120s queue timeouts)
 NUM_CTX = 4096                     # Context window per agent slot
-NUM_PREDICT = 1536                  # Max output tokens per agent turn
+NUM_PREDICT = 1024                 # Max output tokens per agent turn
 MAX_CONCURRENT_LLM_CALLS = int(os.environ.get("OLLAMA_NUM_PARALLEL", "9"))
 PARALLEL_EPISODES = False
 PARALLEL_CANDIDATES = False
@@ -172,17 +172,17 @@ def get_experiment_config() -> Dict[str, Any]:
 # ==========================================
 class AgentTurnOutput(BaseModel):
     observation_check: str = Field(
-        description="One short sentence restating who you personally saw at the library."
+        description="MAX 100 characters. One short sentence restating who you personally saw at the library."
     )
     contradiction_analysis: str = Field(
-        description="1-2 short sentences analyzing ONLY the conflicts in DETECTED CONTRADICTIONS (write 'None' if none)."
+        description="MAX 200 characters. 1-2 short sentences analyzing ONLY the conflicts in DETECTED CONTRADICTIONS (write 'None' if none)."
     )
     suspect_conclusion: str = Field(
-        description="One short sentence stating who benefits from any false claim and who you will accuse."
+        description="MAX 100 characters. One short sentence stating who benefits from any false claim and who you will accuse."
     )
     message_to_neighbors: str = Field(
         min_length=15,
-        description="1-2 short sentences sharing your observation and suspect with neighbors.",
+        description="MAX 100 characters. 1-2 short sentences sharing your observation and suspect with neighbors.",
     )
     accuse: int = Field(
         ge=-1,
