@@ -32,11 +32,11 @@ RESUME_FROM_CHECKPOINT = True      # Automatically resume interrupted evolution 
 # --- Ollama Model & Concurrency Settings ---
 MODEL_NAME = "qwen2.5:3b"
 TEMPERATURE = 0.2                  # Low temp reduces variance across evaluations
-OLLAMA_TIMEOUT = 600.0             # Client timeout in seconds (prevents 120s queue timeouts)
+OLLAMA_TIMEOUT = 180.0             # Client timeout in seconds (prevents 120s queue timeouts)
 NUM_CTX = 4096                     # Context window per agent slot (unchanged)
 NUM_PREDICT = 512                  # Max output tokens per agent turn (unchanged)
-MAX_CONCURRENT_LLM_CALLS = int(os.environ.get("OLLAMA_NUM_PARALLEL", "27"))
-PARALLEL_EPISODES = MAX_CONCURRENT_LLM_CALLS >= 18
+MAX_CONCURRENT_LLM_CALLS = int(os.environ.get("OLLAMA_NUM_PARALLEL", "9"))
+PARALLEL_EPISODES = False
 PARALLEL_CANDIDATES = False
 
 # --- Evolutionary Caching / Speedups ---

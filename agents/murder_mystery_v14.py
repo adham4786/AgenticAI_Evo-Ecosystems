@@ -55,7 +55,7 @@ import ollama
 # 1. CONFIGURATION & HYPERPARAMETERS (EDIT HERE)
 # ==========================================
 # --- Run Mode & Reproducibility ---
-RUN_MODE = "single_debug"             # Options: "single_debug" or "evolution"
+RUN_MODE = "evolution"             # Options: "single_debug" or "evolution"
 EXPERIMENT_SEEDS = [32]            # Set to 1 seed per manual run (e.g., [32], then [64], then [128])
                                    # Tip: You can also override via CLI: `python simulation.py 64`
 DEBUG_MURDERER_ID = 4              # Murderer node (0-8) when RUN_MODE == "single_debug"
@@ -68,7 +68,7 @@ RESUME_FROM_CHECKPOINT = True      # Automatically resume interrupted evolution 
 # --- Ollama Model & Concurrency Settings ---
 MODEL_NAME = "qwen2.5:3b"
 TEMPERATURE = 0.2                  # Low temp reduces variance across evaluations
-OLLAMA_TIMEOUT = 300.0             # Client timeout in seconds (prevents 120s queue timeouts)
+OLLAMA_TIMEOUT = 600.0             # Client timeout in seconds (prevents 120s queue timeouts)
 NUM_CTX = 4096                     # Context window per agent slot
 NUM_PREDICT = 512                  # Max output tokens per agent turn
 PARALLEL_EPISODES = False          # Keep 9 concurrent agents/round (match OLLAMA_NUM_PARALLEL=9)
