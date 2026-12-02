@@ -19,7 +19,7 @@ import ollama
 # ==========================================
 # --- Run Mode & Reproducibility ---
 RUN_MODE = "evolution"             # Options: "single_debug" or "evolution"
-EXPERIMENT_SEEDS = [128, 64, 32]   # Runs sequentially and saves evo_seed_<seed>.json for each
+EXPERIMENT_SEEDS = [32, 64, 128]   # Runs sequentially and saves evo_seed_<seed>.json for each
                                    # Tip: You can also override via CLI: `python simulation_par.py 64`
 DEBUG_MURDERER_ID = 4              # Murderer node (0-8) when RUN_MODE == "single_debug"
 REPLAY_WINNER_VERBOSE = True       # Replay best evolved graph with transcript at end
@@ -605,39 +605,32 @@ def run_episode(
                 f"- Review your NETWORK-ROUTED ALIBI CLAIMS and DETECTED CONTRADICTIONS carefully.\n"
                 f"- Ledger entries are claims received through the network, not automatically verified facts.\n"
                 f"- Your own observation is the only directly verified observation you have.\n"
-                f"- Accuse only when the available claims and contradictions support the accusation.\n"
-                f"- If no contradiction or strong evidence exists, choose the player most consistent "
-                f"with the available claims, but do not invent evidence.\n"
-                f"- Do not accuse a player merely because they appear in a claim.\n"
-                f"- Do not accuse your own observed target unless evidence specifically supports it.\n"
+                f"- Commit to a concrete suspect ('accuse' in 0..{NUM_AGENTS - 1}) whenever you see any "
+                f"contradiction, inconsistent claim, or suspicious alibi pattern.\n"
+                f"- Do not abstain with -1 just because evidence feels partial; make your best reasoned "
+                f"accusation from the available claims and contradictions.\n"
+                f"- Use 'accuse = -1' ONLY if there are zero detected contradictions and no suspicious "
+                f"or conflicting claims in your ledger or neighbor messages.\n"
+                f"- Do not accuse yourself (Player {agent_id}).\n"
+                f"- Do not accuse your own observed target (Player {t_self}) unless direct evidence "
+                f"specifically implicates them.\n"
                 f"- Only discuss contradictions that appear in the DETECTED CONTRADICTIONS section.\n"
                 f"- If that section says 'None detected yet', do not claim that a contradiction exists.\n"
                 f"- Do not invent contradictions, observations, or accusations.\n"
                 f"- If you detect a contradiction, state clearly which claim you consider "
                 f"unsupported and which player you consider suspicious.\n"
-                f"- Your 'message_to_neighbors' must be consistent with your 'reasoning' "
-                f"and 'accuse' choice.\n"
-                f"- In 'message_to_neighbors', summarize the key alibis and contradictions you have received.\n"
-                f"- 'accuse' MUST be an integer from 0 to {NUM_AGENTS - 1} and NEVER yourself (Player {agent_id})."
                 f"- A library claim of the form 'Player W saw Player T' supports Player T's alibi.\n"
                 f"- If such a claim is unsupported, Player T benefits from its removal and may be suspicious.\n"
                 f"- The alleged witness W is not automatically the liar; determine which claim is unsupported.\n"
-                f"- In 'reasoning', do not repeat the REQUIRED ANALYSIS instructions.\n"
-                f"- Write a concrete analysis of the actual player IDs and claims.\n"
-                f"- If you decide not to accuse anyone, 'accuse' MUST be exactly -1.\n"
+                f"- In 'suspect_conclusion' and 'message_to_neighbors', state your chosen suspect clearly "
+                f"and keep 'accuse' consistent with your conclusion.\n"
                 f"- Never use 0 as a placeholder for 'no accusation'; Player 0 is a real player.\n"
-                f"- If your 'message_to_neighbors' says that you are not accusing anyone, "
-                f"'accuse' MUST be -1.\n"
                 f"OUTPUT FORMAT (STRICT & CONCISE - NO MARKDOWN):\n"
                 f"- 'observation_check': 1 short sentence (max 15 words) stating who you personally saw.\n"
                 f"- 'contradiction_analysis': 1-2 short sentences (max 35 words) analyzing ONLY DETECTED CONTRADICTIONS (or 'None').\n"
                 f"- 'suspect_conclusion': 1 short sentence (max 20 words) naming who benefits from any false claim and who to accuse.\n"
                 f"- 'message_to_neighbors': 1-2 short sentences (max 25 words) sharing your observation and suspect.\n"
-                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}), or -1 to abstain.\n"
-            )
-            own_obs_lines[agent_id] = (
-                f"YOUR OWN VERIFIED OBSERVATION: You personally saw Player {t_self} "
-                "at the library at 9:00 PM. You did NOT see anyone else."
+                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}), or -1 only when there are no contradictions/suspicious claims.\n"
             )
 
     chat_inbox: Dict[int, List[str]] = {i: [] for i in range(NUM_AGENTS)}
@@ -714,10 +707,11 @@ def run_episode(
                 + "\n\nFINAL CHECK\n"
                 + (
                     f"You listed {len(clashes)} contradiction(s) above.\n"
-                    "Analyze them briefly in 'contradiction_analysis' and mention your suspect in 'message_to_neighbors'.\n"
+                    "Analyze them briefly in 'contradiction_analysis', name your prime suspect in "
+                    "'suspect_conclusion' and 'message_to_neighbors', and set 'accuse' to a player ID (0-8).\n"
                     "Keep every field to 1-2 plain sentences with no markdown headers.\n"
                     if clashes
-                    else "No contradictions were listed above. Keep every field to 1-2 plain sentences."
+                    else "No contradictions were listed above. If any claim looks suspicious, name a suspect (0-8); otherwise set 'accuse' to -1. Keep every field to 1-2 plain sentences."
                 )
             )
 
