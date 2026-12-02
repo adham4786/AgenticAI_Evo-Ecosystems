@@ -171,35 +171,28 @@ def get_experiment_config() -> Dict[str, Any]:
 # 2. STRUCTURED OUTPUT SCHEMA (OLLAMA)
 # ==========================================
 class AgentTurnOutput(BaseModel):
-    reasoning: str = Field(
-        min_length=120,
-        description=(
-            "Write 3-4 concise sentences (target ~500 characters, strict max 800). "
-            "First, restate your own observation exactly. "
-            "Then compare every ledger claim against it. "
-            "Do not list every non-conflicting alibi."
-            "A claim that contradicts your own observation is false. "
-            "Write a short step-by-step analysis using only public claims and "
-            "your own observation. Do not repeat these instructions. For each "
-            "contradiction, state the claims, identify the unsupported claim, "
-            "identify the player whose alibi it supported, and explain why that "
-            "player is suspicious. Do not use hidden information. "
-            "Then decide which player is least consistent with the evidence "
-            "and accuse that player."
-            "If a contradiction identifies a murderer suspect, accuse that player "
-            "unless another player is more suspicious."
-        ),
+    observation_check: str = Field(
+        description="One short sentence restating who you personally saw at the library."
     )
-    message_to_neighbors: str = Field(min_length=15, description=("Write 2-3 concise sentences (target ~100 characters, strict max 200)."))
+    contradiction_analysis: str = Field(
+        description="1-2 short sentences analyzing ONLY the conflicts in DETECTED CONTRADICTIONS (write 'None' if none)."
+    )
+    suspect_conclusion: str = Field(
+        description="One short sentence stating who benefits from any false claim and who you will accuse."
+    )
+    message_to_neighbors: str = Field(
+        min_length=15,
+        description="1-2 short sentences sharing your observation and suspect with neighbors.",
+    )
     accuse: int = Field(
         ge=-1,
         le=NUM_AGENTS - 1,
-        description=(
-            "The accused player ID, or -1 if there is not enough evidence "
-            "to make a confident accusation."
-        ),
+        description="The accused player ID (0-8), or -1 to abstain.",
     )
 
+    @property
+    def reasoning(self) -> str:
+        return f"{self.observation_check} {self.contradiction_analysis} {self.suspect_conclusion}"
 
 AGENT_OUTPUT_SCHEMA = AgentTurnOutput.model_json_schema()
 
@@ -509,7 +502,7 @@ def compute_ledger_contradictions(
 # 5. LLM AGENT QUERY & EPISODE SIMULATION
 # ==========================================
 def query_llm_agent(system_prompt: str, user_content: str, agent_id: int) -> AgentTurnOutput:
-    """Calls Ollama with a per-thread client and fresh socket recovery on retry."""
+    """Calls Ollama with a per-thread client, locked seed/temperature, and safe abstention fallback."""
     last_err: Optional[Exception] = None
 
     for attempt in range(1, 6):
@@ -525,8 +518,9 @@ def query_llm_agent(system_prompt: str, user_content: str, agent_id: int) -> Age
                 options={
                     "temperature": TEMPERATURE,
                     "seed": LLM_SEED,
-                    "num_ctx": NUM_CTX,
-                    "num_predict": NUM_PREDICT,
+                    "repeat_penalty": 1.2,
+                    "num_ctx": 8192,
+                    "num_predict": 600,
                 },
             )
             out = AgentTurnOutput.model_validate_json(response.message.content)
@@ -543,7 +537,17 @@ def query_llm_agent(system_prompt: str, user_content: str, agent_id: int) -> Age
             last_err = e
             time.sleep(2.0 * attempt)
 
-    raise RuntimeError(f"Agent {agent_id} failed after 5 Ollama retries: {last_err}")
+    log_progress(
+        f"[WARN] Agent {agent_id} failed JSON validation after 5 retries ({last_err}). "
+        f"Defaulting to abstention (accuse=-1)."
+    )
+    return AgentTurnOutput(
+        observation_check="Fallback after repeated output formatting truncation.",
+        contradiction_analysis="Unable to parse full analysis.",
+        suspect_conclusion="Abstaining this round.",
+        message_to_neighbors="I am still reviewing the alibi claims and have no accusation yet.",
+        accuse=-1,
+    )
 
 
 def run_episode(
