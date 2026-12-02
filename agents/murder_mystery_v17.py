@@ -31,10 +31,10 @@ RESUME_FROM_CHECKPOINT = True      # Automatically resume interrupted evolution 
 # --- Ollama Model & Concurrency Settings ---
 MODEL_NAME = "qwen2.5:3b"
 TEMPERATURE = 0.2                  # Low temp reduces variance across evaluations
-LLM_SEED = 42                      # Fixed Ollama sampling seed across all episodes & runs
+LLM_SEED = 69                      # Fixed Ollama sampling seed across all episodes & runs
 OLLAMA_TIMEOUT = 600.0             # Client timeout in seconds (prevents 120s queue timeouts)
 NUM_CTX = 4096                     # Context window per agent slot
-NUM_PREDICT = 1024                  # Max output tokens per agent turn
+NUM_PREDICT = 1536                  # Max output tokens per agent turn
 MAX_CONCURRENT_LLM_CALLS = int(os.environ.get("OLLAMA_NUM_PARALLEL", "9"))
 PARALLEL_EPISODES = False
 PARALLEL_CANDIDATES = False
@@ -190,7 +190,7 @@ class AgentTurnOutput(BaseModel):
             "unless another player is more suspicious."
         ),
     )
-    message_to_neighbors: str = Field(min_length=15)
+    message_to_neighbors: str = Field(min_length=15, description=("Write 2-3 concise sentences (target ~100 characters, strict max 200)."))
     accuse: int = Field(
         ge=-1,
         le=NUM_AGENTS - 1,
