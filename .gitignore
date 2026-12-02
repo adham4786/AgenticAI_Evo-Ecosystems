@@ -218,3 +218,5 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+finalized_evolutions/.DS_Store
+.DS_Store
