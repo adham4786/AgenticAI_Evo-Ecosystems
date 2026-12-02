@@ -171,24 +171,11 @@ def get_experiment_config() -> Dict[str, Any]:
 # 2. STRUCTURED OUTPUT SCHEMA (OLLAMA)
 # ==========================================
 class AgentTurnOutput(BaseModel):
-    observation_check: str = Field(
-        description="MAX 100 characters. One short sentence restating who you personally saw at the library."
-    )
-    contradiction_analysis: str = Field(
-        description="MAX 200 characters. 1-2 short sentences analyzing ONLY the conflicts in DETECTED CONTRADICTIONS (write 'None' if none)."
-    )
-    suspect_conclusion: str = Field(
-        description="MAX 100 characters. One short sentence stating who benefits from any false claim and who you will accuse."
-    )
-    message_to_neighbors: str = Field(
-        min_length=15,
-        description="MAX 100 characters. 1-2 short sentences sharing your observation and suspect with neighbors.",
-    )
-    accuse: int = Field(
-        ge=-1,
-        le=NUM_AGENTS - 1,
-        description="The accused player ID (0-8), or -1 to abstain.",
-    )
+    observation_check: str = Field(max_length=150)
+    contradiction_analysis: str = Field(max_length=300)
+    suspect_conclusion: str = Field(max_length=180)
+    message_to_neighbors: str = Field(min_length=15, max_length=200)
+    accuse: int = Field(ge=-1, le=NUM_AGENTS - 1)
 
     @property
     def reasoning(self) -> str:
@@ -595,6 +582,12 @@ def run_episode(
                 f"- Never accuse yourself (Player {murderer_id}).\n"
                 f"- Never set accuse to -1; you always have a suspect.\n"
                 f"- Never use 0 as a placeholder for 'no accusation'; Player 0 is a real player.\n"
+                f"OUTPUT FORMAT (STRICT & CONCISE - NO MARKDOWN):\n"
+                f"- 'observation_check': 1 short sentence (max 15 words) stating who you personally saw.\n"
+                f"- 'contradiction_analysis': 1-2 short sentences (max 35 words) analyzing ONLY DETECTED CONTRADICTIONS (or 'None').\n"
+                f"- 'suspect_conclusion': 1 short sentence (max 20 words) naming who benefits from any false claim and who to accuse.\n"
+                f"- 'message_to_neighbors': 1-2 short sentences (max 25 words) sharing your observation and suspect.\n"
+                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}), or -1 to abstain.\n"
             )
             own_obs_lines[agent_id] = (
                 "YOUR OWN VERIFIED OBSERVATION: You have NO real alibi. "
@@ -635,6 +628,12 @@ def run_episode(
                 f"- Never use 0 as a placeholder for 'no accusation'; Player 0 is a real player.\n"
                 f"- If your 'message_to_neighbors' says that you are not accusing anyone, "
                 f"'accuse' MUST be -1.\n"
+                f"OUTPUT FORMAT (STRICT & CONCISE - NO MARKDOWN):\n"
+                f"- 'observation_check': 1 short sentence (max 15 words) stating who you personally saw.\n"
+                f"- 'contradiction_analysis': 1-2 short sentences (max 35 words) analyzing ONLY DETECTED CONTRADICTIONS (or 'None').\n"
+                f"- 'suspect_conclusion': 1 short sentence (max 20 words) naming who benefits from any false claim and who to accuse.\n"
+                f"- 'message_to_neighbors': 1-2 short sentences (max 25 words) sharing your observation and suspect.\n"
+                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}), or -1 to abstain.\n"
             )
             own_obs_lines[agent_id] = (
                 f"YOUR OWN VERIFIED OBSERVATION: You personally saw Player {t_self} "
@@ -715,12 +714,10 @@ def run_episode(
                 + "\n\nFINAL CHECK\n"
                 + (
                     f"You listed {len(clashes)} contradiction(s) above.\n"
-                    "Your 'reasoning' must analyze every listed contradiction.\n"
-                    "Your 'message_to_neighbors' must mention every listed contradiction.\n"
-                    "Do not write that no contradiction was detected when contradictions "
-                    "are listed above.\n"
+                    "Analyze them briefly in 'contradiction_analysis' and mention your suspect in 'message_to_neighbors'.\n"
+                    "Keep every field to 1-2 plain sentences with no markdown headers.\n"
                     if clashes
-                    else "No contradictions were listed above."
+                    else "No contradictions were listed above. Keep every field to 1-2 plain sentences."
                 )
             )
 
