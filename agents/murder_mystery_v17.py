@@ -632,6 +632,10 @@ def run_episode(
                 f"- 'message_to_neighbors': 1-2 short sentences (max 25 words) sharing your observation and suspect.\n"
                 f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}), or -1 only when there are no contradictions/suspicious claims.\n"
             )
+            own_obs_lines[agent_id] = (
+                f"YOUR OWN VERIFIED OBSERVATION: You personally saw Player {t_self} "
+                "at the library at 9:00 PM. You did NOT see anyone else."
+            )
 
     chat_inbox: Dict[int, List[str]] = {i: [] for i in range(NUM_AGENTS)}
     latest_outputs: Dict[int, AgentTurnOutput] = {}
