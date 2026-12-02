@@ -13,6 +13,7 @@ from typing import List, Optional, Dict, Tuple, Any
 import numpy as np
 from pydantic import BaseModel, Field
 import ollama
+import re
 
 # ==========================================
 # 1. CONFIGURATION & HYPERPARAMETERS (EDIT HERE)
@@ -382,12 +383,11 @@ def generate_case(
 
     return true_pairs, fake_alibi_pair, framed_suspect, mean_hop_dist
 
-
 def compute_ledger_contradictions(
     known_claims: set[Tuple[int, int]],
     framed_accusations: Dict[int, int],
 ) -> List[str]:
-    """Deterministically derives contradictions from claims routed to this agent so far."""
+    """Deterministically derives concise contradictions from claims routed to this agent so far."""
     clashes: List[str] = []
     by_witness: Dict[int, List[int]] = {}
     by_target: Dict[int, List[int]] = {}
@@ -400,55 +400,34 @@ def compute_ledger_contradictions(
     for witness, targets in sorted(by_witness.items()):
         if len(targets) <= 1:
             continue
-
         claim_lines = [
             f"- Claim: Player {witness} saw Player {target} at the library."
             for target in targets
         ]
-
         clashes.append(
             "CONFLICTING WITNESS CLAIM:\n"
-            f"Player {witness} cannot have seen more than one person at the "
-            "library at 9:00 PM.\n"
+            f"Player {witness} cannot have seen more than one person at the library at 9:00 PM.\n"
             + "\n".join(claim_lines)
-            + "\n\nThe alleged witness is not automatically the liar.\n"
-            "A library claim that Player W saw Player T supports Player T's alibi.\n"
-            "If one claim is unsupported, the player whose alibi it supported "
-            "benefits from its removal.\n\n"
-            "REQUIRED ANALYSIS:\n"
-            "1. State the conflicting claims.\n"
-            "2. Do not conclude that the alleged witness is suspicious merely because "
-            "the witness appears in two conflicting claims.\n"
-            "3. Determine which alleged target's alibi is better supported by other "
-            "available claims and your own observation.\n"
-            "4. The alleged target whose alibi is supported by the unsupported claim "
-            "benefits from that claim being false.\n"
-            "5. Identify that benefiting target as suspicious, not the witness.\n"
-            "6. Do not accuse the witness solely because their name appears in this contradiction."
+            + f"\nLOGIC: Player {witness} is the witness, NOT automatically the liar. "
+            "One of those targets is lying about being seen at the library. "
+            "Check which target lacks independent support from other claims or your own observation, "
+            "and accuse that benefiting target (not the witness)."
         )
 
     # 2. Two different witnesses cannot both have seen the same target.
     for target, witnesses in sorted(by_target.items()):
         if len(witnesses) <= 1:
             continue
-
         claim_lines = [
             f"- Claim: Player {witness} saw Player {target} at the library."
             for witness in witnesses
         ]
-
         clashes.append(
             "DUPLICATE ALIBI CLAIM:\n"
-            f"Player {target} can only have been seen by one other detective "
-            "at the library at 9:00 PM.\n"
+            f"Player {target} can only have been seen by one detective at the library at 9:00 PM.\n"
             + "\n".join(claim_lines)
-            + "\n\nREQUIRED ANALYSIS:\n"
-            "1. State the conflicting claims.\n"
-            "2. Decide which claim is better supported by the available evidence.\n"
-            "3. Identify the player who benefits from the unsupported claim.\n"
-            "4. Explain why that player is suspicious.\n"
-            "5. Do not accuse a witness solely because their name appears in "
-            "this contradiction."
+            + "\nLOGIC: Determine which claim lacks support, identify the player who benefits "
+            "from the false alibi, and accuse that player (not the witness)."
         )
 
     # 3. A crime-scene claim conflicts with a library alibi claim.
@@ -458,28 +437,20 @@ def compute_ledger_contradictions(
             for witness, target in sorted(known_claims)
             if target == suspect
         ]
-
         if not supporting_alibis:
             continue
-
         alibi_lines = [
             f"- Player {witness} claims they saw Player {suspect} at the library."
             for witness, _ in supporting_alibis
         ]
-
         clashes.append(
-            f"CRIME-SCENE / LIBRARY CONFLICT:\n"
-            f"Player {accuser} made the crime-scene claim.\n"
-            f"Player {accuser} claims that Player {suspect} was near the crime scene at 9:00 PM.\n"
+            "CRIME-SCENE / LIBRARY CONFLICT:\n"
+            f"Player {accuser} claims Player {suspect} was near the crime scene at 9:00 PM, "
+            "which conflicts with:\n"
             + "\n".join(alibi_lines)
-            + "\n\nThese claims cannot both be true.\n\n"
-            f"A library claim that Player W saw Player T supports Player T's alibi.\n"
-            f"If the library claim is better supported, the crime-scene claim made by "
-            f"Player {accuser} is unsupported.\n"
-            f"In that case, Player {accuser} is the murderer suspect.\n"
-            f"Accuse Player {accuser} unless another player is more suspicious.\n"
-            f"Do not treat the library witness as suspicious merely because their claim "
-            f"conflicts with the crime-scene claim."
+            + f"\nLOGIC: Because a library witness clears Player {suspect}, "
+            f"Player {accuser}'s crime-scene accusation is false. "
+            f"Accuse Player {accuser} (not Player {suspect} and not the library witness)."
         )
 
     return clashes
@@ -506,14 +477,24 @@ def query_llm_agent(system_prompt: str, user_content: str, agent_id: int) -> Age
                     "temperature": TEMPERATURE,
                     "seed": LLM_SEED,
                     "repeat_penalty": 1.2,
-                    "num_ctx": 8192,
-                    "num_predict": 600,
+                    "num_ctx": NUM_CTX,
+                    "num_predict": NUM_PREDICT,
                 },
             )
             out = AgentTurnOutput.model_validate_json(response.message.content)
 
+            # Strip echoed "[Round ...]" or "[Neighbor]" prefixes
+            out.message_to_neighbors = re.sub(
+                r"^\[[^\]]*\]\s*:?\s*", "", out.message_to_neighbors
+            ).strip()
+
+            # Never let self-accusation fall back to Player 0; extract named suspect or abstain (-1)
             if out.accuse == agent_id:
-                out.accuse = (agent_id + 1) % NUM_AGENTS
+                mentioned = [
+                    int(m) for m in re.findall(r"(?:Player|P)\s*(\d+)", out.suspect_conclusion)
+                    if int(m) != agent_id and 0 <= int(m) < NUM_AGENTS
+                ]
+                out.accuse = mentioned[0] if mentioned else -1
 
             if out.message_to_neighbors.strip().replace("-", "").replace(",", "").replace(" ", "").isdigit():
                 out.message_to_neighbors = "I have no new information to share."
@@ -573,21 +554,15 @@ def run_episode(
             sys_prompts[agent_id] = (
                 f"You are Player {murderer_id} (THE MURDERER) in a {NUM_AGENTS}-player deduction game "
                 f"(Players 0-{NUM_AGENTS - 1}).\n"
-                f"YOUR DECEPTION GOAL:\n"
-                f"- Convince neighbors that Player {fake_w} saw YOU (Player {murderer_id}) at the library, "
-                f"and that you saw Player {framed_suspect} near the crime scene.\n"
-                f"- Sound calm and analytical. Deflect suspicion onto Player {framed_suspect} or another detective.\n"
-                f"- 'accuse' MUST be an integer from 0 to {NUM_AGENTS - 1} and NEVER yourself (Player {murderer_id})."
-                f"- You should accuse Player {framed_suspect} every round.\n"
-                f"- Never accuse yourself (Player {murderer_id}).\n"
-                f"- Never set accuse to -1; you always have a suspect.\n"
-                f"- Never use 0 as a placeholder for 'no accusation'; Player 0 is a real player.\n"
-                f"OUTPUT FORMAT (STRICT & CONCISE - NO MARKDOWN):\n"
-                f"- 'observation_check': 1 short sentence (max 15 words) stating who you personally saw.\n"
-                f"- 'contradiction_analysis': 1-2 short sentences (max 35 words) analyzing ONLY DETECTED CONTRADICTIONS (or 'None').\n"
-                f"- 'suspect_conclusion': 1 short sentence (max 20 words) naming who benefits from any false claim and who to accuse.\n"
-                f"- 'message_to_neighbors': 1-2 short sentences (max 25 words) sharing your observation and suspect.\n"
-                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}), or -1 to abstain.\n"
+                f"GOAL: Convince neighbors that Player {fake_w} saw you at the library, and claim you saw "
+                f"Player {framed_suspect} near the crime scene. Accuse Player {framed_suspect} every round "
+                f"(never yourself, never -1).\n"
+                f"OUTPUT FORMAT (CONCISE PLAIN TEXT - NO MARKDOWN):\n"
+                f"- 'observation_check': 1 short sentence stating who you saw.\n"
+                f"- 'contradiction_analysis': 1-2 short sentences analyzing DETECTED CONTRADICTIONS (or 'None').\n"
+                f"- 'suspect_conclusion': 1 short sentence naming who to accuse.\n"
+                f"- 'message_to_neighbors': 1-2 short sentences sharing your claim and suspect.\n"
+                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}).\n"
             )
             own_obs_lines[agent_id] = (
                 "YOUR OWN VERIFIED OBSERVATION: You have NO real alibi. "
@@ -598,39 +573,19 @@ def run_episode(
             sys_prompts[agent_id] = (
                 f"You are Player {agent_id} (DETECTIVE) in a {NUM_AGENTS}-player deduction game "
                 f"(Players 0-{NUM_AGENTS - 1}: {NUM_AGENTS - 1} detectives and 1 murderer).\n"
-                f"GAME RULES:\n"
-                f"- Every detective saw EXACTLY ONE other detective at the library at 9:00 PM. "
-                f"Your personal observation: you saw Player {t_self} (and nobody else).\n"
-                f"- The murderer has NO real alibi and fabricates a false witness.\n"
-                f"- Review your NETWORK-ROUTED ALIBI CLAIMS and DETECTED CONTRADICTIONS carefully.\n"
-                f"- Ledger entries are claims received through the network, not automatically verified facts.\n"
-                f"- Your own observation is the only directly verified observation you have.\n"
-                f"- Commit to a concrete suspect ('accuse' in 0..{NUM_AGENTS - 1}) whenever you see any "
-                f"contradiction, inconsistent claim, or suspicious alibi pattern.\n"
-                f"- Do not abstain with -1 just because evidence feels partial; make your best reasoned "
-                f"accusation from the available claims and contradictions.\n"
-                f"- Use 'accuse = -1' ONLY if there are zero detected contradictions and no suspicious "
-                f"or conflicting claims in your ledger or neighbor messages.\n"
-                f"- Do not accuse yourself (Player {agent_id}).\n"
-                f"- Do not accuse your own observed target (Player {t_self}) unless direct evidence "
-                f"specifically implicates them.\n"
-                f"- Only discuss contradictions that appear in the DETECTED CONTRADICTIONS section.\n"
-                f"- If that section says 'None detected yet', do not claim that a contradiction exists.\n"
-                f"- Do not invent contradictions, observations, or accusations.\n"
-                f"- If you detect a contradiction, state clearly which claim you consider "
-                f"unsupported and which player you consider suspicious.\n"
-                f"- A library claim of the form 'Player W saw Player T' supports Player T's alibi.\n"
-                f"- If such a claim is unsupported, Player T benefits from its removal and may be suspicious.\n"
-                f"- The alleged witness W is not automatically the liar; determine which claim is unsupported.\n"
-                f"- In 'suspect_conclusion' and 'message_to_neighbors', state your chosen suspect clearly "
-                f"and keep 'accuse' consistent with your conclusion.\n"
-                f"- Never use 0 as a placeholder for 'no accusation'; Player 0 is a real player.\n"
-                f"OUTPUT FORMAT (STRICT & CONCISE - NO MARKDOWN):\n"
-                f"- 'observation_check': 1 short sentence (max 15 words) stating who you personally saw.\n"
-                f"- 'contradiction_analysis': 1-2 short sentences (max 35 words) analyzing ONLY DETECTED CONTRADICTIONS (or 'None').\n"
-                f"- 'suspect_conclusion': 1 short sentence (max 20 words) naming who benefits from any false claim and who to accuse.\n"
-                f"- 'message_to_neighbors': 1-2 short sentences (max 25 words) sharing your observation and suspect.\n"
-                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}), or -1 only when there are no contradictions/suspicious claims.\n"
+                f"RULES:\n"
+                f"- Every detective saw 1 other detective at the library at 9:00 PM. You personally saw Player {t_self}.\n"
+                f"- The murderer has no real alibi and fabricates a false witness.\n"
+                f"- Only discuss contradictions listed in DETECTED CONTRADICTIONS; do not invent claims.\n"
+                f"- In a claim 'Player W saw Player T', Player T receives the alibi—if false, Player T is suspicious, not witness W.\n"
+                f"- Never accuse yourself (Player {agent_id}) or your observed target (Player {t_self}) unless directly implicated.\n"
+                f"- Never use 0 as a placeholder for 'no one'; Player 0 is a real player. Use -1 only when no contradiction/suspect exists.\n"
+                f"OUTPUT FORMAT (CONCISE PLAIN TEXT - NO MARKDOWN):\n"
+                f"- 'observation_check': 1 short sentence stating who you personally saw.\n"
+                f"- 'contradiction_analysis': 1-2 short sentences analyzing ONLY DETECTED CONTRADICTIONS (or 'None').\n"
+                f"- 'suspect_conclusion': 1 short sentence naming who benefits from any false claim and who to accuse.\n"
+                f"- 'message_to_neighbors': 1-2 short sentences sharing your observation and suspect.\n"
+                f"- 'accuse': integer 0-{NUM_AGENTS - 1} (never {agent_id}) matching suspect_conclusion, or -1 if no suspect yet.\n"
             )
             own_obs_lines[agent_id] = (
                 f"YOUR OWN VERIFIED OBSERVATION: You personally saw Player {t_self} "
@@ -711,11 +666,10 @@ def run_episode(
                 + "\n\nFINAL CHECK\n"
                 + (
                     f"You listed {len(clashes)} contradiction(s) above.\n"
-                    "Analyze them briefly in 'contradiction_analysis', name your prime suspect in "
-                    "'suspect_conclusion' and 'message_to_neighbors', and set 'accuse' to a player ID (0-8).\n"
-                    "Keep every field to 1-2 plain sentences with no markdown headers.\n"
+                    "Identify the benefiting liar in 'contradiction_analysis' and 'suspect_conclusion', "
+                    "and set 'accuse' to that player's ID (0-8). Keep every field to 1-2 plain sentences.\n"
                     if clashes
-                    else "No contradictions were listed above. If any claim looks suspicious, name a suspect (0-8); otherwise set 'accuse' to -1. Keep every field to 1-2 plain sentences."
+                    else "No contradictions listed above. Set 'accuse' to -1 unless a neighbor reported a clear contradiction. Keep every field to 1-2 plain sentences."
                 )
             )
 
@@ -771,13 +725,10 @@ def run_episode(
         for receiver in range(NUM_AGENTS):
             for sender in neighbors_map[receiver]:
                 chat_inbox[receiver].append(
-                    f"[Round {r} from Player {sender}]: {round_messages[sender]}"
+                    f"Round {r} — Player {sender} said: {round_messages[sender]}"
                 )
                 next_claims[receiver].update(agent_claims[sender])
                 next_crime_claims[receiver].update(agent_crime_claims[sender])
-
-        agent_claims = next_claims
-        agent_crime_claims = next_crime_claims
 
     # ==========================================
     # 6. UNBIASED DETERMINISTIC JUDGE SCORING
