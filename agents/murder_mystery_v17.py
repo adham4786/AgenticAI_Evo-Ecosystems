@@ -174,6 +174,7 @@ class AgentTurnOutput(BaseModel):
     reasoning: str = Field(
         min_length=120,
         description=(
+            "Write 3-4 concise sentences (target ~500 characters, strict max 800). "
             "First, restate your own observation exactly. "
             "Then compare every ledger claim against it. "
             "Do not list every non-conflicting alibi."
