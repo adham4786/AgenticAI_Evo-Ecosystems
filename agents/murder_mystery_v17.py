@@ -19,7 +19,7 @@ import ollama
 # ==========================================
 # --- Run Mode & Reproducibility ---
 RUN_MODE = "evolution"             # Options: "single_debug" or "evolution"
-EXPERIMENT_SEEDS = [32, 64, 128]   # Runs sequentially and saves evo_seed_<seed>.json for each
+EXPERIMENT_SEEDS = [128, 64, 32]   # Runs sequentially and saves evo_seed_<seed>.json for each
                                    # Tip: You can also override via CLI: `python simulation_par.py 64`
 DEBUG_MURDERER_ID = 4              # Murderer node (0-8) when RUN_MODE == "single_debug"
 REPLAY_WINNER_VERBOSE = True       # Replay best evolved graph with transcript at end
@@ -32,9 +32,9 @@ RESUME_FROM_CHECKPOINT = True      # Automatically resume interrupted evolution 
 MODEL_NAME = "qwen2.5:3b"
 TEMPERATURE = 0.2                  # Low temp reduces variance across evaluations
 LLM_SEED = 42                      # Fixed Ollama sampling seed across all episodes & runs
-OLLAMA_TIMEOUT = 180.0             # Client timeout in seconds (prevents 120s queue timeouts)
+OLLAMA_TIMEOUT = 600.0             # Client timeout in seconds (prevents 120s queue timeouts)
 NUM_CTX = 4096                     # Context window per agent slot
-NUM_PREDICT = 512                  # Max output tokens per agent turn
+NUM_PREDICT = 1024                  # Max output tokens per agent turn
 MAX_CONCURRENT_LLM_CALLS = int(os.environ.get("OLLAMA_NUM_PARALLEL", "9"))
 PARALLEL_EPISODES = False
 PARALLEL_CANDIDATES = False
@@ -176,8 +176,9 @@ class AgentTurnOutput(BaseModel):
         description=(
             "First, restate your own observation exactly. "
             "Then compare every ledger claim against it. "
+            "Do not list every non-conflicting alibi."
             "A claim that contradicts your own observation is false. "
-            "Write a concrete step-by-step analysis using only public claims and "
+            "Write a short step-by-step analysis using only public claims and "
             "your own observation. Do not repeat these instructions. For each "
             "contradiction, state the claims, identify the unsupported claim, "
             "identify the player whose alibi it supported, and explain why that "
