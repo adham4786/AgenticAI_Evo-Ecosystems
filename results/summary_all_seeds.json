@@ -1,0 +1,437 @@
+{
+  "completed_at_utc": "2026-12-02T20:51:56.903702+00:00",
+  "total_suite_elapsed_sec": 1371.39,
+  "runtime_env": {
+    "hostname": "DESKTOP-038MU4T",
+    "slurm_job_id": null,
+    "slurm_job_name": null,
+    "slurm_partition": null,
+    "slurm_nodelist": null,
+    "slurm_cpus_per_task": null,
+    "ollama_num_parallel": "9"
+  },
+  "config": {
+    "model_name": "qwen2.5:3b",
+    "temperature": 0.2,
+    "llm_seed": 69,
+    "ollama_timeout": 600.0,
+    "num_ctx": 4096,
+    "num_predict": 1024,
+    "max_concurrent_llm_calls": 9,
+    "parallel_episodes": false,
+    "parallel_candidates": false,
+    "reuse_elite_scores": true,
+    "cache_identical_topologies": true,
+    "num_agents": 9,
+    "snake_order": [
+      0,
+      1,
+      2,
+      5,
+      4,
+      3,
+      6,
+      7,
+      8
+    ],
+    "baseline_topology": "snake",
+    "min_edge": 8,
+    "edge_budget": 12,
+    "min_murderer_deg": 2,
+    "max_rounds": 4,
+    "distance_maximized_alibis": true,
+    "fixed_case_seed": 42,
+    "fixed_true_pairs": [
+      [
+        0,
+        3
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        6,
+        2
+      ],
+      [
+        2,
+        7
+      ],
+      [
+        7,
+        5
+      ],
+      [
+        5,
+        8
+      ],
+      [
+        8,
+        0
+      ]
+    ],
+    "fixed_fake_alibi_pair": [
+      8,
+      4
+    ],
+    "fixed_framed_suspect": 0,
+    "score_culprit_correct": 50.0,
+    "score_clues_max": 50.0,
+    "pop_size": 8,
+    "generations": 10,
+    "elitism_count": 2,
+    "eval_murderers": [
+      4,
+      4,
+      4
+    ],
+    "mutation_min_steps": 1,
+    "mutation_max_steps": 1,
+    "mutation_retries": 50,
+    "experiment_seeds": [
+      32,
+      64,
+      128
+    ]
+  },
+  "seeds": [
+    {
+      "seed": 32,
+      "elapsed_sec": 2079.09,
+      "baseline_fitness": 34.375,
+      "baseline_catch_rate": 0.0,
+      "best_evolved_fitness": 118.4375,
+      "best_evolved_catch_rate": 1.0,
+      "fitness_gain": 84.0625,
+      "best_adj_matrix": [
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "log_file": "results\\evo_seed_32.json"
+    },
+    {
+      "seed": 64,
+      "elapsed_sec": 1957.06,
+      "baseline_fitness": 34.375,
+      "baseline_catch_rate": 0.0,
+      "best_evolved_fitness": 108.4375,
+      "best_evolved_catch_rate": 1.0,
+      "fitness_gain": 74.0625,
+      "best_adj_matrix": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ]
+      ],
+      "log_file": "results\\evo_seed_64.json"
+    },
+    {
+      "seed": 128,
+      "elapsed_sec": 2291.84,
+      "baseline_fitness": 34.375,
+      "baseline_catch_rate": 0.0,
+      "best_evolved_fitness": 110.0,
+      "best_evolved_catch_rate": 1.0,
+      "fitness_gain": 75.625,
+      "best_adj_matrix": [
+        [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0
+        ]
+      ],
+      "log_file": "results\\evo_seed_128.json"
+    }
+  ]
+}
